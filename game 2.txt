@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catch the Stars</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background: linear-gradient(180deg, #0b1024 0%, #121a3d 100%);
+      color: #fff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    .game-wrap {
+      width: min(92vw, 900px);
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 24px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+      overflow: hidden;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 16px 20px;
+      background: rgba(255,255,255,0.06);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .stat {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+
+    .arena {
+      position: relative;
+      width: 100%;
+      height: 520px;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(255,255,255,0.18) 1px, transparent 2px),
+        radial-gradient(circle at 80% 30%, rgba(255,255,255,0.16) 1px, transparent 2px),
+        radial-gradient(circle at 50% 60%, rgba(255,255,255,0.12) 1px, transparent 2px),
+        linear-gradient(180deg, #0b1024 0%, #151f4f 100%);
+      background-size: 180px 180px, 220px 220px, 260px 260px, auto;
+      overflow: hidden;
+    }
+
+    .player {
+      position: absolute;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 90px;
+      height: 18px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #7dd3fc, #38bdf8);
+      box-shadow: 0 0 20px rgba(56,189,248,0.6);
+    }
+
+    .falling {
+      position: absolute;
+      top: -30px;
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      padding: 16px;
+      background: rgba(255,255,255,0.05);
+    }
+
+    button {
+      border: 0;
+      border-radius: 14px;
+      padding: 12px 18px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      background: #f8fafc;
+      color: #0f172a;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    button:hover { transform: translateY(-1px); }
+    button:active { transform: translateY(1px); }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(3, 7, 18, 0.58);
+      text-align: center;
+      padding: 24px;
+    }
+
+    .card {
+      max-width: 520px;
+      background: rgba(255,255,255,0.09);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 24px;
+      padding: 28px;
+      box-shadow: 0 16px 50px rgba(0,0,0,0.32);
+    }
+
+    .card h1 {
+      margin: 0 0 10px;
+      font-size: clamp(2rem, 4vw, 2.8rem);
+    }
+
+    .card p {
+      margin: 8px 0;
+      font-size: 1rem;
+      line-height: 1.6;
+      color: rgba(255,255,255,0.92);
+    }
+
+    .hidden { display: none; }
+
+    @media (max-width: 640px) {
+      .arena { height: 420px; }
+      .player { width: 76px; }
+      .stat { width: 100%; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+  <div class="game-wrap">
+    <div class="topbar">
+      <div class="stat">Score: <span id="score">0</span></div>
+      <div class="stat">Lives: <span id="lives">3</span></div>
+      <div class="stat">Level: <span id="level">1</span></div>
+    </div>
+
+    <div class="arena" id="arena">
+      <div class="player" id="player"></div>
+
+      <div class="overlay" id="startOverlay">
+        <div class="card">
+          <h1>Catch the Stars ✨</h1>
+          <p>Move the glowing bar to catch stars and avoid bombs.</p>
+          <p>Use <strong>←</strong> and <strong>→</strong> or move your mouse/finger inside the game area.</p>
+          <p>Press Start to play.</p>
+          <button id="startBtn">Start Game</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="gameOverOverlay">
+        <div class="card">
+          <h1>Game Over 🌙</h1>
+          <p>Your final score: <strong id="finalScore">0</strong></p>
+          <p>Catch more stars next round.</p>
+          <button id="restartBtn">Play Again</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="pauseBtn">Pause</button>
+      <button id="resumeBtn">Resume</button>
+    </div>
+  </div>
+
+  <script>
+    const arena = document.getElementById('arena');
+    const player = document.getElementById('player');
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+    const levelEl = document.getElementById('level');
+    const startOverlay = document.getElementById('startOverlay');
+    const gameOverOverlay = document.getElementById('gameOverOverlay');
+    const finalScoreEl = document.getElementById('finalScore');
+    const startBtn = document.getElementById('startBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const resumeBtn = document.getElementById('resumeBtn');
+
+    let score = 0;
+    let lives = 3;
+    let level = 1;
+    let playerX = 0;
+    let moveLeft = false;
+    let moveRight = false;
+    let itemTimer = 0;
+    let lastTime = 0;
+    let running = false;
+    let paused = false;
+    const items = [];
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function resetPlayer() {
+      const arenaWidth = arena.clientWidth;
+      const playerWidth = player.offsetWidth;
+      playerX = (arenaWidth - playerWidth) / 2;
+      player.style.left = `${playerX}px`;
+      player.style.transform = 'translateX(0)';
+    }
+
+    function updateHUD() {
+      scoreEl.textContent = score;
+      livesEl.textContent = lives;
+      levelEl.textContent = level;
+    }
+
+    function createItem() {
+      const el = document.createElement('div');
+      el.className = 'falling';
+
+      const isBomb = Math.random() < 0.22;
+      el.textContent = isBomb ? '💣' : '⭐';
+
+      const x = Math.random() * (arena.clientWidth - 30);
+      const speed = 2.4 + Math.random() * 1.6 + level * 0.4;
+
+      el.style.left = `${x}px`;
+      el.style.top = '-30px';
+      arena.appendChild(el);
+
+      items.push({
+        el,
+        x,
+        y: -30,
+        speed,
+        type: isBomb ? 'bomb' : 'star'
+      });
+    }
+
+    function removeItem(index) {
+      items[index].el.remove();
+      items.splice(index, 1);
+    }
+
+    function updatePlayer() {
+      const speed = 7;
+      const maxX = arena.clientWidth - player.offsetWidth;
+      if (moveLeft) playerX -= speed;
+      if (moveRight) playerX += speed;
+      playerX = clamp(playerX, 0, maxX);
+      player.style.left = `${playerX}px`;
+    }
+
+    function updateItems() {
+      const playerTop = arena.clientHeight - 22 - player.offsetHeight;
+      const playerBottom = playerTop + player.offsetHeight;
+      const playerLeft = playerX;
+      const playerRight = playerX + player.offsetWidth;
+
+      for (let i = items.length - 1; i >= 0; i--) {
+        const item = items[i];
+        item.y += item.speed;
+        item.el.style.top = `${item.y}px`;
+
+        const itemLeft = parseFloat(item.el.style.left);
+        const itemRight = itemLeft + item.el.offsetWidth;
+        const itemTop = item.y;
+        const itemBottom = item.y + item.el.offsetHeight;
+
+        const hit =
+          itemRight > playerLeft &&
+          itemLeft < playerRight &&
+          itemBottom > playerTop &&
+          itemTop < playerBottom;
+
+        if (hit) {
+          if (item.type === 'star') {
+            score += 10;
+            if (score % 80 === 0) level += 1;
+          } else {
+            lives -= 1;
+          }
+          updateHUD();
+          removeItem(i);
+          continue;
+        }
+
+        if (item.y > arena.clientHeight) {
+          if (item.type === 'star') {
+            lives -= 1;
+            updateHUD();
+          }
+          removeItem(i);
+        }
+      }
+    }
+
+    function endGame() {
+      running = false;
+      paused = false;
+      finalScoreEl.textContent = score;
+      gameOverOverlay.classList.remove('hidden');
+    }
+
+    function gameLoop(timestamp) {
+      if (!running) return;
+      if (paused) {
+        requestAnimationFrame(gameLoop);
+        return;
+      }
+
+      const delta = timestamp - lastTime;
+      lastTime = timestamp;
+      itemTimer += delta;
+
+      updatePlayer();
+      updateItems();
+
+      const spawnEvery = Math.max(350, 1000 - level * 90);
+      if (itemTimer >= spawnEvery) {
+        createItem();
+        itemTimer = 0;
+      }
+
+      if (lives <= 0) {
+        endGame();
+        return;
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    function clearItems() {
+      while (items.length) {
+        items.pop().el.remove();
+      }
+    }
+
+    function startGame() {
+      score = 0;
+      lives = 3;
+      level = 1;
+      running = true;
+      paused = false;
+      itemTimer = 0;
+      lastTime = performance.now();
+      clearItems();
+      updateHUD();
+      resetPlayer();
+      startOverlay.classList.add('hidden');
+      gameOverOverlay.classList.add('hidden');
+      requestAnimationFrame(gameLoop);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') moveLeft = true;
+      if (e.key === 'ArrowRight') moveRight = true;
+    });
+
+    document.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowLeft') moveLeft = false;
+      if (e.key === 'ArrowRight') moveRight = false;
+    });
+
+    arena.addEventListener('mousemove', (e) => {
+      const rect = arena.getBoundingClientRect();
+      playerX = clamp(e.clientX - rect.left - player.offsetWidth / 2, 0, arena.clientWidth - player.offsetWidth);
+      player.style.left = `${playerX}px`;
+    });
+
+    arena.addEventListener('touchmove', (e) => {
+      const rect = arena.getBoundingClientRect();
+      const touch = e.touches[0];
+      playerX = clamp(touch.clientX - rect.left - player.offsetWidth / 2, 0, arena.clientWidth - player.offsetWidth);
+      player.style.left = `${playerX}px`;
+    }, { passive: true });
+
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+    pauseBtn.addEventListener('click', () => { if (running) paused = true; });
+    resumeBtn.addEventListener('click', () => { if (running) paused = false; });
+    window.addEventListener('resize', resetPlayer);
+
+    updateHUD();
+    resetPlayer();
+  </script>
+</body>
+</html>
